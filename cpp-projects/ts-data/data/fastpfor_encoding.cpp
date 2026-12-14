@@ -126,6 +126,7 @@ auto FastPForEncoder::encode64(std::span<const uint64_t> buffer, Buffer<uint32_t
         Log::error(std::format("[FastPForEncoding::encode64] Error: {}\n", e.what()));
         return false;
     }
+    return true;
 }
 
 auto FastPForEncoder::encode(size_t width, size_t height, std::span<uint16_t> image, BinaryImageBuffer &encodedImage) -> bool{

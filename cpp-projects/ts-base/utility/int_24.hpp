@@ -57,7 +57,7 @@ struct signed_24_bit {
 
         signed_24_bit y;
         y.other_data = 0;
-        y.use_by_the_24_bit_int[0] = x;
+        y.use_by_the_24_bit_int[0] = static_cast<uint8_t>(x);
         y.use_by_the_24_bit_int[1] = x/0x100;
         y.use_by_the_24_bit_int[2] = x/0x10000;
 

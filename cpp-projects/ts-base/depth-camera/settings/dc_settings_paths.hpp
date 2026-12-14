@@ -73,6 +73,7 @@ struct DCSettingsPaths{
     std::filesystem::path defaultServer;
     std::filesystem::path server;
 
+
     // legacy
     // # common
     // ## network

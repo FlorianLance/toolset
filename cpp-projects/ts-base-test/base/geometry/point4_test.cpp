@@ -21,12 +21,12 @@ TEST_CASE("B. geo::Point4"){
            constexpr glm::vec4 pt2(5,6,7,8);
            constexpr geo::Pt4f pt3{1,2,3,4};
            constexpr geo::Pt4f pt4{5,6,7,8};
-           constexpr auto dotR = geo::dot(pt3,pt4);
-           constexpr auto inv  = invert(pt3);
+           // constexpr auto dotR = geo::dot(pt3,pt4);
+           // constexpr auto inv  = invert(pt3);
            constexpr auto sqn  = geo::square_norm(pt3);
 
            const glm::vec3 v(0);
-           auto v2 = glm::normalize(v);
+           // auto v2 = glm::normalize(v);
            // getters
            REQUIRE(pt2.x == pt4.x());
            REQUIRE(pt2.y == pt4.y());

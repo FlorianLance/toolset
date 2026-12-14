@@ -53,7 +53,8 @@ struct UdpReader::Impl{
     std::atomic_bool connected = false;
     io_service ioService;
     std::unique_ptr<udp::socket> socket = nullptr;
-    udp::endpoint endPoint;    
+    udp::endpoint endPoint;
+    ReaderMode mode = ReaderMode::Undefined;
 
     // reading readPacketsT
     std::unique_ptr<std::thread> readPacketsT = nullptr;
@@ -84,8 +85,9 @@ UdpReader::~UdpReader(){
     }
 }
 
-auto UdpReader::init_socket(std::string readingAdress, int port, Protocol protocol, size_t maxPacketSize) -> bool{
+auto UdpReader::init_socket(std::string readingAdress, int port, Protocol protocol, size_t maxPacketSize, ReaderMode mode) -> bool{
 
+    i->mode             = mode;
     i->maxPacketSize    = maxPacketSize;
     i->packetsRingBuffer.resize(10000, i->maxPacketSize);
 
@@ -131,8 +133,11 @@ auto UdpReader::init_socket(std::string readingAdress, int port, Protocol protoc
 
 auto UdpReader::clean_socket() -> void{
 
+    bool isConnected = i->connected;
+
     if(i->socket){
         try {
+            i->connected = false;
             i->ioService.stop();
             i->socket->shutdown(udp::socket::shutdown_receive);
             std::this_thread::sleep_for (std::chrono::milliseconds(75));
@@ -143,8 +148,8 @@ auto UdpReader::clean_socket() -> void{
     }
     i->socket = nullptr;
 
-    if(i->connected){
-        connection_state_signal(i->connected = false);
+    if(isConnected){
+        connection_state_signal(false);
     }
 }
 
@@ -226,8 +231,7 @@ auto UdpReader::receive_data() -> size_t{
     size_t nbBytesReceived = 0;
     udp::endpoint senderEndpoint;
 
-    auto packetData = i->packetsRingBuffer.current_span(i->maxPacketSize);
-
+    std::span<std::uint8_t> packetData = i->packetsRingBuffer.current_span(i->maxPacketSize);
     std::chrono::nanoseconds receptionTimestampNs;
 
     // receive data
@@ -236,6 +240,7 @@ auto UdpReader::receive_data() -> size_t{
             boost::asio::buffer(packetData.data(),static_cast<size_t>(packetData.size())),
             senderEndpoint
         );
+
         receptionTimestampNs = Time::nanoseconds_since_epoch();
 
     } catch (const boost::system::system_error &error) {
@@ -246,22 +251,30 @@ auto UdpReader::receive_data() -> size_t{
         return 0;
     }
 
-    if(nbBytesReceived != 0){
+    auto pkd = std::span(reinterpret_cast<const std::byte*>(packetData.data()), nbBytesReceived);
+    decltype(pkd) dataToProcess;
 
-        auto pkd = std::span(reinterpret_cast<const std::byte*>(packetData.data()), nbBytesReceived);
-        auto headerData     = pkd.first(sizeof(Header));
-        auto dataToProcess  = pkd.subspan(sizeof(Header));
-        Header header(headerData);
+    Header header;
+    header.receptionTimestampNs = Time::nanoseconds_since_epoch().count();
 
+    switch (i->mode) {
+    case ReaderMode::Header:{
+
+        auto headerData = pkd.first(sizeof(Header));
+        dataToProcess   = pkd.subspan(sizeof(Header));
+
+        // retrieve header form data
+        header  = Header(headerData);
+
+        // check if type is valid
         if(header.type != 10 && header.type != 9 && header.type != 6 && header.type != 8){
             // Log::fmessage("Receive data {} {} {} \n",
             //     header.type, header.totalSizeBytes, nbBytesReceived
             // );
         }
 
-
         // check packet checksum
-        // if(header.checkSum != 0){
+        if(header.checkSum != 0){
         //     auto currentCS = header.checkSum;
         //     header.checkSum = 0;
         //     auto checksum = data::Checksum::gen_crc16(std::span(reinterpret_cast<std::byte*>(&header), sizeof(header)));
@@ -270,9 +283,7 @@ auto UdpReader::receive_data() -> size_t{
         //         Log::error(std::format("[UdpReader::receive_data] Invalid checksum size: [{}], expected: [{}]\n"sv, checksum, currentCS));
         //         return nbBytesReceived;
         //     }
-        // }
-
-        header.receptionTimestampNs = receptionTimestampNs.count();
+        }
 
         // check packet size
         if(header.currentPacketSizeBytes != pkd.size_bytes()){
@@ -281,29 +292,42 @@ auto UdpReader::receive_data() -> size_t{
             return nbBytesReceived;
         }
 
-
-        // increment ring buffer for next data reading
-        i->packetsRingBuffer.increment();
-
-        // generate endpoint
-        auto endPoint = EndPointId(senderEndpoint.address().to_string(), header.senderId);
-
-        // store received packet
-        i->locker.lock();
-        i->packetsReceived.push_back(PData{std::move(endPoint), std::move(header), std::move(dataToProcess)});
-        if(i->packetsReceived.size() > 2000){
-            i->packetsReceived.remove_first();
-            Log::error("[UdpReader::receive_data] To many packets received, oldest packet dropped.\n"sv);
-        }
-        i->locker.unlock();
-
-        // Log::log_unf("[/R0]");
-    }else{
-        Log::fmessage("Received empty\n");
+    }break;
+    case ReaderMode::Raw:
+        dataToProcess = pkd;
+        header.messageId = -1;
+        header.senderId = -1;
+        header.totalNumberPackets = 1;
+        header.dataOffset = 0;
+        header.totalSizeBytes = dataToProcess.size_bytes();
+        break;
+    default:
+        // not managed
+        return nbBytesReceived;
     }
+
+    header.receptionTimestampNs = receptionTimestampNs.count();
+
+    // increment ring buffer for next data reading
+    i->packetsRingBuffer.increment();
+
+    // generate endpoint
+    auto endPoint = EndPointId(senderEndpoint.address().to_string(), header.senderId);
+
+    // store received packet
+    i->locker.lock();
+    i->packetsReceived.push_back(PData{std::move(endPoint), std::move(header), std::move(dataToProcess)});
+    if(i->packetsReceived.size() > 2000){
+        i->packetsReceived.remove_first();
+        Log::error("[UdpReader::receive_data] To many packets received, oldest packet dropped.\n"sv);
+    }
+    i->locker.unlock();
 
     return nbBytesReceived;
 }
+
+
+
 
 auto UdpReader::trigger_received_packets() -> void{
 

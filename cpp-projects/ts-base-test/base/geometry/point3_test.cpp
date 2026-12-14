@@ -78,8 +78,8 @@ TEST_CASE("B. geo::Point3"){
             constexpr glm::vec3 glmPt2(4,5,6);
             constexpr geo::Pt3f pt1{1,2,3};
             constexpr geo::Pt3f pt2{4,5,6};
-            constexpr auto dotR = geo::dot(pt1,pt2);
-            constexpr auto inv  = invert(pt1);
+            // constexpr auto dotR = geo::dot(pt1,pt2);
+            // constexpr auto inv  = invert(pt1);
             constexpr auto sqn  = geo::square_norm(pt1);
 
            // getters

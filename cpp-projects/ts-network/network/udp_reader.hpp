@@ -34,6 +34,12 @@
 
 namespace tool::net{
 
+enum class ReaderMode : std::int8_t{
+    Header,
+    Raw,
+    Undefined
+};
+
 class UdpReader {
 
 public:
@@ -42,7 +48,7 @@ public:
     ~UdpReader();
 
     // socket
-    auto init_socket(std::string readingAdress, int readingPort, Protocol protocol, size_t maxPacketSize) -> bool;
+    auto init_socket(std::string readingAdress, int readingPort, Protocol protocol, size_t maxPacketSize, ReaderMode mode = ReaderMode::Header) -> bool;
     auto clean_socket() -> void;
     [[nodiscard]] auto is_connected() const noexcept -> bool;
 
@@ -67,6 +73,8 @@ public:
 private :
 
     auto receive_data() -> size_t;
+
+
     auto trigger_received_packets() -> void;
 
 

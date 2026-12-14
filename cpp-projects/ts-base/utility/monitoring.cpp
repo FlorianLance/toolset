@@ -55,7 +55,7 @@ auto FramerateBuffer::get_framerate() const -> float{
         }
     }
 
-    return count;
+    return 1.f*count;
 }
 
 AverageSynchBuffer::AverageSynchBuffer(){
