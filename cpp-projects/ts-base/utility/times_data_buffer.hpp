@@ -114,7 +114,7 @@ public:
         }
 
         std::for_each(std::execution::par_unseq, std::begin(channels), std::end(channels), [&](auto &channel){
-            channel.mirror_values_both_sides(samplingRate, nbSeconds);
+            channel.mirror_values_both_sides(samplingRate * nbSeconds);
         });
     }
 

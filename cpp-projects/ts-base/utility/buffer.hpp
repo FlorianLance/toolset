@@ -330,24 +330,46 @@ struct Buffer{
         }
     }
 
-    constexpr auto mirror_values_both_sides(size_t periodSize, size_t nbPeriodsMirroring) -> void{
+    // constexpr auto mirror_values_both_sides(size_t periodSize, size_t nbPeriodsMirroring) -> void{
+
+    //     size_t currentSize     = size();
+    //     size_t currentDuration = currentSize / periodSize;
+
+    //     if(currentDuration >= nbPeriodsMirroring){
+    //         size_t paddingSize = nbPeriodsMirroring * periodSize;
+    //         values.reserve(currentSize + paddingSize * 2);
+    //         values.insert(end(),    rbegin(),   rbegin() + paddingSize);
+    //         values.insert(begin(),  begin(),    begin()  + paddingSize);
+    //         std::reverse(begin(), begin() + paddingSize);
+    //     }else{
+
+    //         int multiplier = std::ceil(1.0 * nbPeriodsMirroring / currentDuration);
+    //         values.reserve(currentSize + currentSize * multiplier*2);
+    //         for(int id = 0; id < multiplier; ++id){
+    //             values.insert(end(),    rbegin(), rbegin() + currentSize);
+    //             values.insert(begin(),  rbegin(), rbegin() + currentSize);
+    //         }
+    //     }
+    // }
+
+    constexpr auto mirror_values_both_sides(size_t paddingSize) -> void{
 
         size_t currentSize     = size();
-        size_t currentDuration = currentSize / periodSize;
+        size_t targetSize      = currentSize + paddingSize * 2;
 
-        if(currentDuration >= nbPeriodsMirroring){
-            size_t paddingSize = nbPeriodsMirroring * periodSize;
-            values.reserve(currentSize + paddingSize * 2);
-            values.insert(end(),    rbegin(),   rbegin() + paddingSize);
-            values.insert(begin(),  begin(),    begin()  + paddingSize);
-            std::reverse(begin(), begin() + paddingSize);
+        if(currentSize >= paddingSize + 1){
+            resize(targetSize);
+            std::copy(begin(), begin() + currentSize, begin() + paddingSize);
+            std::copy(rbegin() + paddingSize + 1, rbegin() + 2 * paddingSize + 1, begin() + currentSize + paddingSize);
+            std::reverse_copy(begin() + paddingSize +1, begin() + 2*paddingSize +1, begin());
+
         }else{
 
-            int multiplier = std::ceil(1.0 * nbPeriodsMirroring / currentDuration);
-            values.reserve(currentSize + currentSize * multiplier*2);
-            for(int id = 0; id < multiplier; ++id){
-                values.insert(end(),    rbegin(), rbegin() + currentSize);
-                values.insert(begin(),  rbegin(), rbegin() + currentSize);
+            mirror_values_both_sides(size() - 1);
+
+            while(size() != targetSize){
+                int diff = targetSize - size();
+                mirror_values_both_sides(diff/2);
             }
         }
     }
